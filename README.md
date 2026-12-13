@@ -65,7 +65,7 @@ jobs:
         with:
           node-version: 24.x
 
-      - uses: Borewit/npm-trusted-publish/prepare@v0.1.0
+      - uses: Borewit/npm-trusted-publish/prepare@v0.1.1
         with:
           increment: ${{ inputs.version }}
 
@@ -73,13 +73,13 @@ jobs:
       - run: npm run build
       - run: npm test
 
-      - uses: Borewit/npm-trusted-publish@v0.1.0
+      - uses: Borewit/npm-trusted-publish@v0.1.1
         with:
           mode: stage
           npm-user: <your npm user>
 ```
 
-Preferably replace `v0.1.0` by the full commit SHA of that release, the same for both actions, as they run with the right to publish your package; Dependabot can keep it up to date.
+Preferably replace `v0.1.1` by the full commit SHA of that release, the same for both actions, as they run with the right to publish your package; Dependabot can keep it up to date.
 
 Run `prepare` directly after the checkout and Node.js setup, before installing dependencies: `retry` checks out an earlier commit.
 
