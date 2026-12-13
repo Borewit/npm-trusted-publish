@@ -75,6 +75,7 @@ succeeds() { check 'exits with 0' test "$status" -eq 0; }
 fails() { check 'exits with 1' test "$status" -eq 1; }
 output() { check "output $1=$2" grep -qxF "$1=$2" "$dir/output"; }
 says() { check "console contains '$1'" grep -qF -- "$1" "$dir/console"; }
+silent_on() { check "console does not contain '$1'" test "$(grep -cF -- "$1" "$dir/console")" -eq 0; }
 advises() { check "summary contains '$1'" grep -qF -- "$1" "$dir/summary"; }
 # The sequence of publishing and pushing, for example "stage push".
 calls() {
@@ -208,6 +209,7 @@ for mode in stage publish; do
   publish $mode
   fails
   says 'Could not determine whether @test/pkg 1.2.4 is on npm'
+  says 'npm error code ECONNREFUSED'
   calls ''
   untouched
 
@@ -240,6 +242,7 @@ output npm-outcome staged
 output push-outcome pushed
 output version 1.2.4
 advises 'https://www.npmjs.com/settings/someone/staged-packages'
+silent_on 'npm error'
 check 'npm options' grep -qxF \
   'npm stage publish --dry-run=false --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org --@test:registry=https://registry.npmjs.org' "$STUB_DIR/log"
 
