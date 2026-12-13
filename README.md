@@ -1,5 +1,7 @@
 # npm-trusted-publish
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub_Marketplace-npm_trusted_publish-red?logo=github)](https://github.com/marketplace/actions/npm-trusted-publish)
+
 GitHub actions to release an npm package from a workflow with [trusted publishing](https://docs.npmjs.com/trusted-publishers), so without an npm token.
 They bump the version, stage or publish the package, push the release commit and tag, and explain in the job summary how to continue when a step fails.
 
