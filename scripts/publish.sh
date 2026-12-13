@@ -56,16 +56,22 @@ read_release_state() {
 }
 
 # Set npm_state to published, not-found, or unknown on any other answer, such as a network failure.
+# What npm logs is shown only when unknown: not-found is expected for a new version, but npm logs it as an error.
 read_npm_state() {
-  local json
+  local json log
+  log=$(mktemp)
   # With --json npm reports an error as JSON on stdout as well.
-  json=$(npm view "$name@$version" version --json --prefer-online "${registry_options[@]}") || true
+  json=$(npm view "$name@$version" version --json --prefer-online "${registry_options[@]}" 2> "$log") || true
   npm_state=$(VERSION="$version" node -e '
     let answer;
     try { answer = JSON.parse(require("node:fs").readFileSync(0, "utf8")); } catch {}
     console.log(answer === process.env.VERSION ? "published"
       : answer?.error?.code === "E404" ? "not-found" : "unknown");
   ' <<< "$json")
+  if [ "$npm_state" = unknown ]; then
+    cat "$log" >&2
+  fi
+  rm -f "$log"
 }
 
 # Atomic: when the branch has moved, neither commit nor tag is pushed.

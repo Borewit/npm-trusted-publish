@@ -8,11 +8,13 @@ case "$1" in
   install) echo "npm $*" >> "$STUB_DIR/log" ;;
   view)
     if [ -e "$STUB_DIR/registry-down" ]; then
+      echo 'npm error code ECONNREFUSED' >&2
       echo '{"error":{"code":"ECONNREFUSED","summary":"connect ECONNREFUSED"}}'
       exit 1
     elif [ -e "$STUB_DIR/on-npm" ]; then
       echo "\"${2##*@}\""
     else
+      echo 'npm error code E404' >&2
       echo '{"error":{"code":"E404","summary":"No match found for version"}}'
       exit 1
     fi
