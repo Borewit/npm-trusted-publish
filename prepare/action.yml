@@ -1,0 +1,44 @@
+name: Prepare npm release
+description: Check the release branch, bump the package version, and create the release commit and tag locally
+author: Borewit
+
+inputs:
+  increment:
+    description: Version increment (patch, minor or major), or retry to release the existing tag of the current version again
+    required: true
+  branch:
+    description: Release branch
+    default: ${{ github.event.repository.default_branch }}
+  git-user-name:
+    description: Author of the release commit and tag
+    default: github-actions[bot]
+  git-user-email:
+    description: Email address of the author of the release commit and tag
+    default: 41898282+github-actions[bot]@users.noreply.github.com
+  npm-version:
+    description: npm version to install globally; staging needs 11.15.0 or later. Empty keeps the installed version
+    default: ^11.15.0
+
+outputs:
+  version:
+    description: Version to release
+    value: ${{ steps.prepare.outputs.version }}
+  tag:
+    description: Release tag
+    value: ${{ steps.prepare.outputs.tag }}
+  commit:
+    description: Release commit
+    value: ${{ steps.prepare.outputs.commit }}
+
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      shell: bash
+      env:
+        INCREMENT: ${{ inputs.increment }}
+        BRANCH: ${{ inputs.branch }}
+        GIT_USER_NAME: ${{ inputs.git-user-name }}
+        GIT_USER_EMAIL: ${{ inputs.git-user-email }}
+        NPM_VERSION: ${{ inputs.npm-version }}
+      run: '"$GITHUB_ACTION_PATH/../scripts/prepare.sh"'

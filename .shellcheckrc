@@ -1,0 +1,3 @@
+external-sources=true
+# Backticks in single quotes are Markdown, for the job summary.
+disable=SC2016

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Check the release branch, and create the release commit and tag locally; or, with
+# INCREMENT=retry, check out the existing release commit. Nothing is pushed.
+#
+# Environment: INCREMENT, BRANCH, GIT_USER_NAME, GIT_USER_EMAIL, NPM_VERSION (empty: keep the installed npm)
+set -euo pipefail
+
+# shellcheck source=scripts/common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
+case "${INCREMENT:-}" in
+  patch | minor | major | retry) ;;
+  *) fail "Invalid increment '${INCREMENT:-}': choose patch, minor, major or retry." ;;
+esac
+require_branch "${BRANCH:-}"
+[ -f package.json ] || fail 'No package.json in the working directory.'
+
+git diff --quiet HEAD -- || fail 'The work tree has changes; run prepare directly after checkout.'
+
+branch_commit=$(remote_branch_commit "$BRANCH") || fail "Could not read branch $BRANCH from origin."
+[ "$branch_commit" = "$(git rev-parse HEAD)" ] ||
+  fail "The checked out commit is not the head of $BRANCH. Start a new workflow run on $BRANCH; do not re-run an old one."
+
+if [ -n "${NPM_VERSION:-}" ]; then
+  npm install --global --ignore-scripts --registry="$REGISTRY" "npm@$NPM_VERSION"
+fi
+
+if [ "$INCREMENT" = retry ]; then
+  version=$(package_field version)
+  tag="v$version"
+  tag_commit=$(remote_tag_commit "$tag") || fail "Could not read tag $tag from origin."
+  [ -n "$tag_commit" ] || fail "Nothing to retry: there is no tag $tag on origin. Choose patch, minor or major."
+
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    git fetch --quiet --no-tags --unshallow origin "refs/heads/$BRANCH"
+  fi
+  git fetch --quiet --no-tags origin "+refs/tags/$tag:refs/tags/$tag"
+  git merge-base --is-ancestor "$tag_commit" HEAD || fail "Tag $tag is not part of $BRANCH."
+
+  # The branch may have moved on since the release; publish what was tagged.
+  git checkout --quiet --detach "$tag_commit"
+  [ "$(package_field version)" = "$version" ] || fail "The package version at tag $tag is not $version."
+else
+  export GIT_AUTHOR_NAME="${GIT_USER_NAME:?}" GIT_AUTHOR_EMAIL="${GIT_USER_EMAIL:?}"
+  export GIT_COMMITTER_NAME="$GIT_USER_NAME" GIT_COMMITTER_EMAIL="$GIT_USER_EMAIL"
+  # Explicit options, so that an .npmrc cannot change the result.
+  npm version "$INCREMENT" --message 'chore: release v%s' --tag-version-prefix=v \
+    --git-tag-version --no-sign-git-tag --no-commit-hooks --ignore-scripts
+  version=$(package_field version)
+  tag="v$version"
+  # Find out now, rather than when pushing after the package has been staged.
+  tag_commit=$(remote_tag_commit "$tag") || fail "Could not read tag $tag from origin."
+  [ -z "$tag_commit" ] || fail "Tag $tag already exists on origin, at $tag_commit."
+fi
+
+set_output version "$version"
+set_output tag "$tag"
+set_output commit "$(git rev-parse HEAD)"

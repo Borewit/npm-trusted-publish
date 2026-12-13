@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs the real git, with failures controlled by files in $STUB_DIR.
+set -euo pipefail
+
+case "$1" in
+  push)
+    echo "git $*" >> "$STUB_DIR/log"
+    if [ -e "$STUB_DIR/push-drops" ]; then
+      # The push arrives, but the acknowledgement does not.
+      "$REAL_GIT" "$@"
+      exit 1
+    elif [ -e "$STUB_DIR/push-loses-remote" ]; then
+      touch "$STUB_DIR/remote-down"
+    fi
+    ;;
+esac
+case "$1" in
+  push | fetch | ls-remote)
+    if [ -e "$STUB_DIR/remote-down" ]; then
+      echo 'fatal: unable to access origin' >&2
+      exit 128
+    fi
+    ;;
+esac
+exec "$REAL_GIT" "$@"

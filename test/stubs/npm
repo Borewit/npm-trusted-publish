@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Stands in for npm: nothing reaches the registry. `npm version` runs the real npm.
+# Files in $STUB_DIR control the behaviour; calls are logged to $STUB_DIR/log.
+set -euo pipefail
+
+case "$1" in
+  version) exec "$REAL_NPM" "$@" ;;
+  install) echo "npm $*" >> "$STUB_DIR/log" ;;
+  view)
+    if [ -e "$STUB_DIR/registry-down" ]; then
+      echo '{"error":{"code":"ECONNREFUSED","summary":"connect ECONNREFUSED"}}'
+      exit 1
+    elif [ -e "$STUB_DIR/on-npm" ]; then
+      echo "\"${2##*@}\""
+    else
+      echo '{"error":{"code":"E404","summary":"No match found for version"}}'
+      exit 1
+    fi
+    ;;
+  stage | publish)
+    echo "npm $*" >> "$STUB_DIR/log"
+    if [ -e "$STUB_DIR/on-npm-command" ]; then
+      bash "$STUB_DIR/on-npm-command"
+    fi
+    if [ -e "$STUB_DIR/npm-fails" ]; then
+      exit 1
+    fi
+    ;;
+  *)
+    echo "Unexpected: npm $*" >&2
+    exit 99
+    ;;
+esac

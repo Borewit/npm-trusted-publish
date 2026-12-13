@@ -1,0 +1,46 @@
+name: npm trusted publish
+description: Stage or publish the prepared release on npm with trusted publishing, and push the release commit and tag
+author: Borewit
+
+branding:
+  icon: box
+  color: red
+
+inputs:
+  mode:
+    description: stage (public after approval on npm) or publish (public at once)
+    default: stage
+  branch:
+    description: Release branch; must be the same as for the prepare action
+    default: ${{ github.event.repository.default_branch }}
+  npm-user:
+    description: npm user or organization whose staged packages page the job summary links to
+    default: ''
+
+outputs:
+  version:
+    description: Released version
+    value: ${{ steps.publish.outputs.version }}
+  tag:
+    description: Release tag
+    value: ${{ steps.publish.outputs.tag }}
+  commit:
+    description: Release commit
+    value: ${{ steps.publish.outputs.commit }}
+  npm-outcome:
+    description: staged, published, already-published, failed or skipped
+    value: ${{ steps.publish.outputs.npm-outcome }}
+  push-outcome:
+    description: pushed, already-pushed, failed, unknown or skipped
+    value: ${{ steps.publish.outputs.push-outcome }}
+
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        BRANCH: ${{ inputs.branch }}
+        NPM_USER: ${{ inputs.npm-user }}
+      run: '"$GITHUB_ACTION_PATH/scripts/publish.sh"'
