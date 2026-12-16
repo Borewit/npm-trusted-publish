@@ -15,6 +15,9 @@ inputs:
   git-user-email:
     description: Email address of the author of the release commit and tag
     default: 41898282+github-actions[bot]@users.noreply.github.com
+  tested-commit:
+    description: Full SHA of the commit your test job tested; fails unless the release is based on it (the tagged commit for retry). Empty skips the check
+    default: ''
   npm-version:
     description: npm version to install globally; staging needs 11.15.0 or later. Empty keeps the installed version
     default: ^11.15.0
@@ -41,4 +44,5 @@ runs:
         GIT_USER_NAME: ${{ inputs.git-user-name }}
         GIT_USER_EMAIL: ${{ inputs.git-user-email }}
         NPM_VERSION: ${{ inputs.npm-version }}
+        TESTED_COMMIT: ${{ inputs.tested-commit }}
       run: '"$GITHUB_ACTION_PATH/../scripts/prepare.sh"'
