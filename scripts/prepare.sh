@@ -2,7 +2,7 @@
 # Check the release branch, and create the release commit and tag locally; or, with
 # INCREMENT=retry, check out the existing release commit. Nothing is pushed.
 #
-# Environment: INCREMENT, BRANCH, GIT_USER_NAME, GIT_USER_EMAIL, NPM_VERSION (empty: keep the installed npm),
+# Environment: INCREMENT, PREID (optional, for the pre* increments), BRANCH, GIT_USER_NAME, GIT_USER_EMAIL, NPM_VERSION (empty: keep the installed npm),
 # TESTED_COMMIT (optional: fail unless the release is based on this commit)
 set -euo pipefail
 
@@ -10,9 +10,16 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 case "${INCREMENT:-}" in
-  patch | minor | major | retry) ;;
-  *) fail "Invalid increment '${INCREMENT:-}': choose patch, minor, major or retry." ;;
+  patch | minor | major | retry) prerelease_increment=false ;;
+  premajor | preminor | prepatch | prerelease) prerelease_increment=true ;;
+  *) fail "Invalid increment '${INCREMENT:-}': choose patch, minor, major, premajor, preminor, prepatch, prerelease or retry." ;;
 esac
+if [ -n "${PREID:-}" ]; then
+  # A single prerelease identifier, as SemVer allows; npm adds the number.
+  [[ "$PREID" =~ ^[0-9A-Za-z][0-9A-Za-z-]*$ ]] || fail "Invalid preid '$PREID': use letters, digits and hyphens, such as beta or rc."
+  [[ ! "$PREID" =~ ^0[0-9]+$ ]] || fail "Invalid preid '$PREID': a number cannot start with 0."
+  [ "$prerelease_increment" = true ] || fail 'The preid only applies to premajor, preminor, prepatch and prerelease.'
+fi
 require_branch "${BRANCH:-}"
 [ -f package.json ] || fail 'No package.json in the working directory.'
 
@@ -59,8 +66,12 @@ else
   export GIT_AUTHOR_NAME="${GIT_USER_NAME:?}" GIT_AUTHOR_EMAIL="${GIT_USER_EMAIL:?}"
   export GIT_COMMITTER_NAME="$GIT_USER_NAME" GIT_COMMITTER_EMAIL="$GIT_USER_EMAIL"
   # Explicit options, so that an .npmrc cannot change the result.
-  npm version "$INCREMENT" --message 'chore: release v%s' --tag-version-prefix=v \
-    --git-tag-version --no-sign-git-tag --no-commit-hooks --ignore-scripts
+  version_options=(--message 'chore: release v%s' --tag-version-prefix=v
+    --git-tag-version --no-sign-git-tag --no-commit-hooks --ignore-scripts)
+  if [ "$prerelease_increment" = true ]; then
+    version_options+=(--preid "${PREID:-}")
+  fi
+  npm version "$INCREMENT" "${version_options[@]}"
   version=$(package_field version)
   tag="v$version"
   # Find out now, rather than when pushing after the package has been staged.
@@ -71,3 +82,4 @@ fi
 set_output version "$version"
 set_output tag "$tag"
 set_output commit "$(git rev-parse HEAD)"
+if is_prerelease "$version"; then set_output prerelease true; else set_output prerelease false; fi
