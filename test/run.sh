@@ -225,10 +225,10 @@ for tested in 0000000000000000000000000000000000000000 nonsense '--all' '$(touch
   check 'nothing injected' test ! -e injected
 done
 
-scenario 'retry without a tag'
-prepare retry
+scenario 'most-recent-tag without a tag'
+prepare most-recent-tag
 fails
-says 'Nothing to retry'
+says 'Nothing to release again'
 
 ### publish: release check, for both modes
 
@@ -398,7 +398,7 @@ for mode in stage publish; do
   done
 done
 
-scenario 'publish advises the same dist-tag for a retry'
+scenario 'publish advises the same dist-tag for a new run'
 prepare patch
 touch "$STUB_DIR/npm-fails"
 run publish MODE=publish DIST_TAG=v1-lts
@@ -479,7 +479,7 @@ succeeds
 output npm-outcome published
 says '::warning::npm publish reported a failure'
 
-scenario 'publish: npm command fails, then retry after the branch moved on'
+scenario 'publish: npm command fails, then most-recent-tag after the branch moved on'
 prepare patch
 touch "$STUB_DIR/npm-fails"
 publish publish
@@ -488,7 +488,7 @@ calls 'push publish'
 released
 output npm-outcome failed
 output push-outcome pushed
-advises 'increment `retry`'
+advises 'increment `most-recent-tag`'
 release=$(git rev-parse HEAD)
 move_branch
 rm "$STUB_DIR/npm-fails"
@@ -496,7 +496,7 @@ rm "$STUB_DIR/npm-fails"
 # A new run has a new, here shallow, checkout without tags.
 git clone --quiet --depth 1 --no-tags "file://$dir/origin" "$dir/retry"
 cd "$dir/retry" || exit 1
-prepare retry
+prepare most-recent-tag
 succeeds
 output version 1.2.4
 output commit "$release"
@@ -514,30 +514,37 @@ succeeds
 calls ''
 output npm-outcome already-published
 
-scenario 'retry with the tested commit, and after the tag moved'
+scenario 'most-recent-tag with the tested commit, and after the tag moved'
 prepare patch
 release=$(git rev-parse HEAD)
 git push --quiet --atomic origin HEAD:master v1.2.4
 git commit --quiet --allow-empty --message later && later=$(git rev-parse HEAD) && git push --quiet origin master
 git clone --quiet "file://$dir/origin" "$dir/retry"
 cd "$dir/retry" || exit 1
-run prepare INCREMENT=retry TESTED_COMMIT="$release"
+run prepare INCREMENT=most-recent-tag TESTED_COMMIT="$release"
 succeeds
 output commit "$release"
 # Someone moves the tag between the test and the release job.
 git -C "$dir/origin" tag --force v1.2.4 "$later" > /dev/null
 git checkout --quiet master
-run prepare INCREMENT=retry TESTED_COMMIT="$release"
+run prepare INCREMENT=most-recent-tag TESTED_COMMIT="$release"
 fails
 says "Tested $release, but the release would be based on $later"
 
-scenario 'retry refuses a tag outside the branch'
+scenario 'most-recent-tag refuses a tag outside the branch'
 git commit --quiet --allow-empty --message elsewhere
 git tag v1.2.3 && git push --quiet origin v1.2.3
 git reset --quiet --hard "$base"
-prepare retry
+prepare most-recent-tag
 fails
 says 'Tag v1.2.3 is not part of master'
+
+scenario 'the former name retry still works'
+prepare patch
+git push --quiet --atomic origin HEAD:master v1.2.4
+prepare retry
+succeeds
+output version 1.2.4
 
 cd "$root" || exit 1
 echo "$tests scenarios, $failures failed checks"
