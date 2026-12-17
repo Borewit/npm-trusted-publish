@@ -134,6 +134,8 @@ Preferably replace `v0.2.0` by the full commit SHA of that release, the same for
   `|| 'missing'` makes it fail too when the test job did not report a commit, as an empty `tested-commit` skips the check.
 - The test job fails when install, build or test change committed files, as the release job would not see those changes.
 - `include-hidden-files` keeps files starting with a dot in the build output; upload only the files your package needs.
+- The artifact does not keep executable permissions; npm restores them for the commands in `bin`, but if your build creates other executable files, pass them in a tar archive.
+- A package with `bundleDependencies` needs those dependencies in the release job too, as npm packs them from `node_modules`.
 - A package without a build step needs no artifact: leave out `npm run build`, the upload and the download.
 - The build runs before the version bump, so it must not copy the version from `package.json` into the files it creates.
 - The publish action fails when the downloaded files change files which are committed.
