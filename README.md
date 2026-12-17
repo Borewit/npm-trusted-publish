@@ -149,18 +149,42 @@ Start a new workflow run for it; re-running the failed run is refused, because t
 
 In `publish` mode a retry does nothing when the version is already on npm.
 
+## Prereleases
+
+Choose `premajor`, `preminor`, `prepatch` or `prerelease`, and optionally a `preid`, to release a version such as `2.0.0-beta.0`.
+`prerelease` continues a prerelease (`2.0.0-beta.0` becomes `2.0.0-beta.1`), and `major` turns `2.0.0-rc.1` into the release `2.0.0`.
+
+A prerelease is released under the dist-tag `next`, so `npm install` keeps installing `latest`; choose another one with the `dist-tag` input.
+A release goes to `latest`; set `dist-tag` to release an older major version, for example under `v1-lts`, as npm refuses a version below the highest one under `latest`.
+`dist-tag` itself cannot be `latest`, as npm skips that check when the dist-tag is given: leave it empty instead.
+For a release, a dist-tag configured in `publishConfig` or an `.npmrc` still applies, as with `npm publish`; a prerelease ignores it.
+
+The dist-tag is not part of the release on GitHub: for a `retry`, choose the same `dist-tag` again.
+
+To choose the prerelease identifier when starting the workflow, add an input:
+
+```yaml
+      preid:
+        description: Prerelease identifier, such as beta or rc
+        type: string
+        default: ''
+```
+
+and pass it to `prepare` with `preid: ${{ inputs.preid }}`, after adding the pre* increments to the `version` options.
+
 ## Inputs of `npm-trusted-publish/prepare`
 
 | Input | Default | Description |
 |---|---|---|
-| `increment` | required | `patch`, `minor`, `major` or `retry` |
+| `increment` | required | `patch`, `minor`, `major`, `premajor`, `preminor`, `prepatch`, `prerelease` or `retry` |
+| `preid` | | Prerelease identifier for the pre* increments, such as `beta` or `rc`; empty gives versions such as `1.2.4-0` |
 | `branch` | default branch | Release branch |
 | `git-user-name` | `github-actions[bot]` | Author of the release commit and tag |
 | `git-user-email` | address of `github-actions[bot]` | Email address of that author |
 | `tested-commit` | | Full SHA of the commit your test job tested; fails unless the release is based on it |
 | `npm-version` | `^11.15.0` | npm version to install globally; empty keeps the installed version |
 
-Outputs: `version`, `tag` and `commit`.
+Outputs: `version`, `tag`, `commit`, and `prerelease` (`true` or `false`).
 
 ## Inputs of `npm-trusted-publish`
 
@@ -168,6 +192,7 @@ Outputs: `version`, `tag` and `commit`.
 |---|---|---|
 | `mode` | `stage` | `stage` or `publish` |
 | `branch` | default branch | Release branch, the same as for `prepare` |
+| `dist-tag` | | npm dist-tag to release under; empty means `latest`, and `next` for a prerelease |
 | `npm-user` | | npm user or organization whose staged packages page the job summary links to |
 
 Outputs: `version`, `tag`, `commit`, and
@@ -178,7 +203,7 @@ Outputs: `version`, `tag`, `commit`, and
 ## Good to know
 
 - Staging needs npm 11.15.0 or later and Node.js 22.14.0 or later.
-- The package must be in the root of the repository; monorepos and prereleases are not supported.
+- The package must be in the root of the repository; monorepos are not supported.
 - Packages are published with public access and provenance, to `registry.npmjs.org`.
 - npm scripts such as `version` and `prepublishOnly` are not run: build and test in your own steps.
 - The provenance names the commit the workflow was started on, not the release commit.

@@ -14,6 +14,9 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
 export npm_config_update_notifier=false
+# Only the npm configuration of a test applies.
+unset npm_config_preid NPM_CONFIG_PREID
+export npm_config_userconfig=/dev/null
 
 tests=0
 failures=0
@@ -109,6 +112,53 @@ for expected in patch:1.2.4 minor:1.3.0 major:2.0.0; do
   untouched
 done
 
+for expected in premajor:beta:2.0.0-beta.0 preminor:rc:1.3.0-rc.0 prepatch:alpha:1.2.4-alpha.0 prerelease:beta:1.2.4-beta.0 prepatch::1.2.4-0; do
+  IFS=: read -r increment preid version <<< "$expected"
+  scenario "prepare $increment with preid '$preid'"
+  run prepare INCREMENT="$increment" PREID="$preid"
+  succeeds
+  output version "$version"
+  output tag "v$version"
+  output prerelease true
+done
+
+scenario 'prepare continues a prerelease'
+echo '{"name":"@test/pkg","version":"2.0.0-beta.0"}' > package.json
+git commit --quiet --all --message beta && git push --quiet origin master
+prepare prerelease
+succeeds
+output version 2.0.0-beta.1
+
+scenario 'prepare releases a prerelease as stable'
+echo '{"name":"@test/pkg","version":"2.0.0-rc.1"}' > package.json
+git commit --quiet --all --message rc && git push --quiet origin master
+prepare major
+succeeds
+output version 2.0.0
+output prerelease false
+
+# shellcheck disable=SC2016
+for preid in 'beta.1' '-beta' 'b eta' '01' '$(touch injected)' 'beta;x'; do
+  scenario "prepare refuses preid '$preid'"
+  run prepare INCREMENT=prerelease PREID="$preid"
+  fails
+  says 'Invalid preid'
+  check 'no commit' test "$(git rev-parse HEAD)" = "$base"
+done
+
+scenario 'prepare ignores a preid in an .npmrc'
+echo '{"name":"@test/pkg","version":"2.0.0-beta.0"}' > package.json
+echo 'preid=rc' > .npmrc
+git add . && git commit --quiet --message beta && git push --quiet origin master
+prepare prerelease
+succeeds
+output version 2.0.0-beta.1
+
+scenario 'prepare refuses a preid without a prerelease increment'
+run prepare INCREMENT=patch PREID=beta
+fails
+says 'preid only applies to'
+
 scenario 'prepare ignores the tag prefix and scripts of the project'
 echo 'tag-version-prefix=x' > .npmrc
 echo '{"name":"@test/pkg","version":"1.2.3","scripts":{"version":"touch ran","preversion":"touch ran"}}' > package.json
@@ -123,7 +173,7 @@ run prepare INCREMENT=patch NPM_VERSION=^11.15.0
 succeeds
 check 'npm installed' grep -q 'npm install --global .*npm@^11.15.0' "$STUB_DIR/log"
 
-for increment in '' 1.2.3 prerelease '$(touch injected)'; do
+for increment in '' 1.2.3 pre minor,major '$(touch injected)'; do
   scenario "prepare refuses increment '$increment'"
   prepare "$increment"
   fails
@@ -317,6 +367,56 @@ fails
 output npm-outcome staged
 output push-outcome unknown
 advises 'otherwise reject it and start a new run'
+
+### publish: dist-tags
+
+npm_tag() {
+  check "npm called with '--tag $1'" grep -qE "^npm (stage )?publish .*--tag $1( |$)" "$STUB_DIR/log"
+}
+
+# shellcheck disable=SC2016
+for mode in stage publish; do
+  scenario "$mode a prerelease under next"
+  prepare preminor
+  publish $mode
+  succeeds
+  npm_tag next
+  advises 'under the dist-tag `next`'
+
+  scenario "$mode a release without a dist-tag"
+  prepare patch
+  publish $mode
+  succeeds
+  check 'npm called without --tag' test "$(grep -c -- '--tag' "$STUB_DIR/log")" -eq 0
+
+  for tag in v1-lts release-1.x; do
+    scenario "$mode a release under $tag"
+    prepare patch
+    run publish MODE=$mode DIST_TAG=$tag
+    succeeds
+    npm_tag $tag
+  done
+done
+
+scenario 'publish advises the same dist-tag for a retry'
+prepare patch
+touch "$STUB_DIR/npm-fails"
+run publish MODE=publish DIST_TAG=v1-lts
+fails
+# shellcheck disable=SC2016
+advises 'and dist-tag `v1-lts`'
+
+# shellcheck disable=SC2016
+for tag in latest 1 1.2.3 v1 v1.x x '^2' 'a b' '--force' '$(touch injected)'; do
+  scenario "publish refuses dist-tag '$tag'"
+  prepare patch
+  run publish MODE=publish DIST_TAG="$tag"
+  fails
+  says 'dist-tag'
+  calls ''
+  untouched
+  check 'nothing injected' test ! -e injected
+done
 
 ### publish: direct
 
