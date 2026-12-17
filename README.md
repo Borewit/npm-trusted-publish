@@ -45,7 +45,7 @@ on:
           - patch
           - minor
           - major
-          - retry
+          - most-recent-tag
 
 permissions:
   contents: read
@@ -70,8 +70,8 @@ jobs:
         with:
           node-version: 24.x
 
-      - name: Check out the release tag to retry
-        if: inputs.version == 'retry'
+      - name: Check out the most recent release tag
+        if: inputs.version == 'most-recent-tag'
         run: git checkout --detach "v$(node -p 'require("./package.json").version')"
 
       - run: npm ci
@@ -130,7 +130,7 @@ jobs:
 
 Preferably replace `v0.2.0` by the full commit SHA of that release, the same for both actions, as they run with the right to publish your package; Dependabot can keep it up to date.
 
-- `tested-commit` makes `prepare` fail unless the release is based on the tested commit: the branch moved, or for `retry` the tag moved, while the tests ran.
+- `tested-commit` makes `prepare` fail unless the release is based on the tested commit: the branch moved, or for `most-recent-tag` the tag moved, while the tests ran.
   `|| 'missing'` makes it fail too when the test job did not report a commit, as an empty `tested-commit` skips the check.
 - The test job fails when install, build or test change committed files, as the release job would not see those changes.
 - `include-hidden-files` keeps files starting with a dot in the build output; upload only the files your package needs.
@@ -139,15 +139,18 @@ Preferably replace `v0.2.0` by the full commit SHA of that release, the same for
 - The publish action fails when the downloaded files change files which are committed.
 - The release still contains what your build tools created: this layout keeps them away from your repository and npm credentials, but cannot check their output.
 
-Run `prepare` directly after the checkout and Node.js setup, before anything else: `retry` checks out an earlier commit.
+Run `prepare` directly after the checkout and Node.js setup, before anything else: `most-recent-tag` checks out an earlier commit.
 
-## Retry
+## Release the most recent tag again
 
-Choose `retry` to release the version which is already in `package.json` and tagged, without a new version bump.
-Use it when the release commit and tag are on GitHub, but the package did not reach npm.
+Choose `most-recent-tag` to release the version which is already in `package.json` and tagged, such as `v1.2.4`, without a new version bump.
+
+- In `publish` mode, use it when publishing failed after the release commit and tag were pushed: it publishes the tagged commit, or does nothing when the version turns out to be on npm.
+- In `stage` mode a failed staging pushes nothing, so start a new run with the original increment instead.
+  Use `most-recent-tag` only when the release commit and tag are on GitHub but the package did not become public, for example because the staged package was rejected.
+
 Start a new workflow run for it; re-running the failed run is refused, because the branch has moved since.
-
-In `publish` mode a retry does nothing when the version is already on npm.
+The former name `retry` still works.
 
 ## Prereleases
 
@@ -159,7 +162,7 @@ A release goes to `latest`; set `dist-tag` to release an older major version, fo
 `dist-tag` itself cannot be `latest`, as npm skips that check when the dist-tag is given: leave it empty instead.
 For a release, a dist-tag configured in `publishConfig` or an `.npmrc` still applies, as with `npm publish`; a prerelease ignores it.
 
-The dist-tag is not part of the release on GitHub: for a `retry`, choose the same `dist-tag` again.
+The dist-tag is not part of the release on GitHub: for `most-recent-tag`, choose the same `dist-tag` again.
 
 To choose the prerelease identifier when starting the workflow, add an input:
 
@@ -176,7 +179,7 @@ and pass it to `prepare` with `preid: ${{ inputs.preid }}`, after adding the pre
 
 | Input | Default | Description |
 |---|---|---|
-| `increment` | required | `patch`, `minor`, `major`, `premajor`, `preminor`, `prepatch`, `prerelease` or `retry` |
+| `increment` | required | `patch`, `minor`, `major`, `premajor`, `preminor`, `prepatch`, `prerelease` or `most-recent-tag` |
 | `preid` | | Prerelease identifier for the pre* increments, such as `beta` or `rc`; empty gives versions such as `1.2.4-0` |
 | `branch` | default branch | Release branch |
 | `git-user-name` | `github-actions[bot]` | Author of the release commit and tag |
@@ -207,7 +210,7 @@ Outputs: `version`, `tag`, `commit`, and
 - Packages are published with public access and provenance, to `registry.npmjs.org`.
 - npm scripts such as `version` and `prepublishOnly` are not run: build and test in your own steps.
 - The provenance names the commit the workflow was started on, not the release commit.
-  For a `retry` that can be a later commit than the one which is published, when the branch has moved on since.
+  For `most-recent-tag` that can be a later commit than the one which is published, when the branch has moved on since.
 - The workflow must be allowed to push to the release branch; keep branch protection in mind.
 
 ## Development

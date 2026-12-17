@@ -153,7 +153,7 @@ fi
 
 read_release_state
 case "$release_state" in
-  pushed) push_outcome=already-pushed ;; # retry
+  pushed) push_outcome=already-pushed ;; # most-recent-tag
   not-pushed)
     [ -z "$remote_tag" ] || fail "Tag $tag on origin is at $remote_tag instead of the release commit."
     [ "$remote_branch" = "$(git rev-parse "$commit^")" ] ||
@@ -185,7 +185,7 @@ if [ "$MODE" = stage ]; then
       fail_with_summary "Staging $name $version failed" \
         "The release commit and tag \`$tag\` were already on GitHub." \
         "npm may have staged the package nonetheless: if it is listed in $staged_packages, approve or reject it there." \
-        "Otherwise start a new run with increment \`retry\`$same_tag."
+        "Otherwise start a new run with increment \`most-recent-tag\`$same_tag."
     fi
     fail_with_summary "Staging $name $version failed" \
       "The release commit and tag \`$tag\` are not pushed." \
@@ -229,7 +229,7 @@ case "$push_outcome" in
     fail_with_summary "$name $version not published: it is unknown whether the release is pushed" \
       'Nothing was published: the push reported a failure, and GitHub could not be asked whether it went through.' \
       "Check whether $BRANCH contains the release commit \`$commit\` and the tag \`$tag\` points to it." \
-      "If both are true, start a new run with increment \`retry\`$same_tag; otherwise start a new run with the original increment."
+      "If both are true, start a new run with increment \`most-recent-tag\`$same_tag; otherwise start a new run with the original increment."
     ;;
 esac
 
@@ -240,7 +240,7 @@ if ! npm publish "${npm_options[@]}"; then
     npm_outcome=failed
     fail_with_summary "Publishing $name $version failed" \
       "The release commit and tag \`$tag\` are on GitHub, but the package was not found on npm." \
-      "Start a new run with increment \`retry\`$same_tag: it publishes the existing tag, or does nothing when the version turns out to be on npm." \
+      "Start a new run with increment \`most-recent-tag\`$same_tag: it publishes the existing tag, or does nothing when the version turns out to be on npm." \
       'Do not choose another increment, as that releases the next version.'
   fi
   echo "::warning::npm publish reported a failure, but $name $version is on npm."
