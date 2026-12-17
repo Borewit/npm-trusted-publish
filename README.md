@@ -26,6 +26,10 @@ A published version cannot be replaced, so in `publish` mode the push comes firs
 
 Configure the [trusted publisher](https://docs.npmjs.com/trusted-publishers) of the package on npm with your repository, the file name of this workflow and the environment `npm`, and allow the command of the mode you use.
 
+Install, build and test in a separate job, without write access and without the right to request an npm token.
+Your development dependencies run there, so code in one of them cannot push to your repository or publish your package.
+The release job starts only after the tests have passed, installs no dependencies of your package, and releases the commit which was tested.
+
 ```yaml
 name: Release to npm
 
@@ -51,8 +55,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  test:
     if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.tested.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+
+      - name: Check out the release tag to retry
+        if: inputs.version == 'retry'
+        run: git checkout --detach "v$(node -p 'require("./package.json").version')"
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+      - name: Check that committed files are unchanged
+        run: |
+          git status --short --untracked-files=no
+          git diff --quiet HEAD --
+
+      - name: Record the tested commit
+        id: tested
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: lib/ # what your build creates
+          include-hidden-files: true
+          if-no-files-found: error
+
+  release:
+    needs: test
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -67,23 +112,34 @@ jobs:
         with:
           node-version: 24.x
 
-      - uses: Borewit/npm-trusted-publish/prepare@v0.1.1
+      - uses: Borewit/npm-trusted-publish/prepare@v0.2.0
         with:
           increment: ${{ inputs.version }}
+          tested-commit: ${{ needs.test.outputs.commit || 'missing' }}
 
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: lib/
 
-      - uses: Borewit/npm-trusted-publish@v0.1.1
+      - uses: Borewit/npm-trusted-publish@v0.2.0
         with:
           mode: stage
           npm-user: <your npm user>
 ```
 
-Preferably replace `v0.1.1` by the full commit SHA of that release, the same for both actions, as they run with the right to publish your package; Dependabot can keep it up to date.
+Preferably replace `v0.2.0` by the full commit SHA of that release, the same for both actions, as they run with the right to publish your package; Dependabot can keep it up to date.
 
-Run `prepare` directly after the checkout and Node.js setup, before installing dependencies: `retry` checks out an earlier commit.
+- `tested-commit` makes `prepare` fail unless the release is based on the tested commit: the branch moved, or for `retry` the tag moved, while the tests ran.
+  `|| 'missing'` makes it fail too when the test job did not report a commit, as an empty `tested-commit` skips the check.
+- The test job fails when install, build or test change committed files, as the release job would not see those changes.
+- `include-hidden-files` keeps files starting with a dot in the build output; upload only the files your package needs.
+- A package without a build step needs no artifact: leave out `npm run build`, the upload and the download.
+- The build runs before the version bump, so it must not copy the version from `package.json` into the files it creates.
+- The publish action fails when the downloaded files change files which are committed.
+- The release still contains what your build tools created: this layout keeps them away from your repository and npm credentials, but cannot check their output.
+
+Run `prepare` directly after the checkout and Node.js setup, before anything else: `retry` checks out an earlier commit.
 
 ## Retry
 
@@ -101,6 +157,7 @@ In `publish` mode a retry does nothing when the version is already on npm.
 | `branch` | default branch | Release branch |
 | `git-user-name` | `github-actions[bot]` | Author of the release commit and tag |
 | `git-user-email` | address of `github-actions[bot]` | Email address of that author |
+| `tested-commit` | | Full SHA of the commit your test job tested; fails unless the release is based on it |
 | `npm-version` | `^11.15.0` | npm version to install globally; empty keeps the installed version |
 
 Outputs: `version`, `tag` and `commit`.

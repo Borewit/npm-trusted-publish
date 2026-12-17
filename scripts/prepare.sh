@@ -2,7 +2,8 @@
 # Check the release branch, and create the release commit and tag locally; or, with
 # INCREMENT=retry, check out the existing release commit. Nothing is pushed.
 #
-# Environment: INCREMENT, BRANCH, GIT_USER_NAME, GIT_USER_EMAIL, NPM_VERSION (empty: keep the installed npm)
+# Environment: INCREMENT, BRANCH, GIT_USER_NAME, GIT_USER_EMAIL, NPM_VERSION (empty: keep the installed npm),
+# TESTED_COMMIT (optional: fail unless the release is based on this commit)
 set -euo pipefail
 
 # shellcheck source=scripts/common.sh
@@ -20,6 +21,19 @@ git diff --quiet HEAD -- || fail 'The work tree has changes; run prepare directl
 branch_commit=$(remote_branch_commit "$BRANCH") || fail "Could not read branch $BRANCH from origin."
 [ "$branch_commit" = "$(git rev-parse HEAD)" ] ||
   fail "The checked out commit is not the head of $BRANCH. Start a new workflow run on $BRANCH; do not re-run an old one."
+
+# Fail unless the release is based on the tested commit: the release commit's parent, or for retry the tagged commit.
+require_tested() {
+  [ -n "${TESTED_COMMIT:-}" ] || return 0
+  local tested
+  [[ "$TESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "Invalid tested commit '$TESTED_COMMIT': give its full SHA."
+  tested=$(git rev-parse --verify --quiet --end-of-options "$TESTED_COMMIT^{commit}") || tested=$TESTED_COMMIT
+  [ "$tested" = "$1" ] || fail "Tested $TESTED_COMMIT, but the release would be based on $1. Start a new workflow run."
+}
+
+if [ "$INCREMENT" != retry ]; then
+  require_tested "$branch_commit"
+fi
 
 if [ -n "${NPM_VERSION:-}" ]; then
   npm install --global --ignore-scripts --registry="$REGISTRY" "npm@$NPM_VERSION"
@@ -40,6 +54,7 @@ if [ "$INCREMENT" = retry ]; then
   # The branch may have moved on since the release; publish what was tagged.
   git checkout --quiet --detach "$tag_commit"
   [ "$(package_field version)" = "$version" ] || fail "The package version at tag $tag is not $version."
+  require_tested "$tag_commit"
 else
   export GIT_AUTHOR_NAME="${GIT_USER_NAME:?}" GIT_AUTHOR_EMAIL="${GIT_USER_EMAIL:?}"
   export GIT_COMMITTER_NAME="$GIT_USER_NAME" GIT_COMMITTER_EMAIL="$GIT_USER_EMAIL"

@@ -154,6 +154,27 @@ prepare patch
 fails
 says 'Tag v1.2.4 already exists'
 
+scenario 'prepare with the tested commit'
+run prepare INCREMENT=patch TESTED_COMMIT="$base"
+succeeds
+check 'parent of the release commit is the tested commit' test "$(git rev-parse HEAD^)" = "$base"
+
+scenario 'prepare refuses another tested commit'
+git commit --quiet --allow-empty --message tested && tested=$(git rev-parse HEAD) && git reset --quiet --hard "$base"
+run prepare INCREMENT=patch TESTED_COMMIT="$tested"
+fails
+says "Tested $tested, but the release would be based on $base"
+check 'no commit' test "$(git rev-parse HEAD)" = "$base"
+
+# shellcheck disable=SC2016
+for tested in 0000000000000000000000000000000000000000 nonsense '--all' '$(touch injected)' HEAD; do
+  scenario "prepare refuses tested commit '$tested'"
+  run prepare INCREMENT=patch TESTED_COMMIT="$tested"
+  fails
+  check 'no commit' test "$(git rev-parse HEAD)" = "$base"
+  check 'nothing injected' test ! -e injected
+done
+
 scenario 'retry without a tag'
 prepare retry
 fails
@@ -392,6 +413,23 @@ publish publish
 succeeds
 calls ''
 output npm-outcome already-published
+
+scenario 'retry with the tested commit, and after the tag moved'
+prepare patch
+release=$(git rev-parse HEAD)
+git push --quiet --atomic origin HEAD:master v1.2.4
+git commit --quiet --allow-empty --message later && later=$(git rev-parse HEAD) && git push --quiet origin master
+git clone --quiet "file://$dir/origin" "$dir/retry"
+cd "$dir/retry" || exit 1
+run prepare INCREMENT=retry TESTED_COMMIT="$release"
+succeeds
+output commit "$release"
+# Someone moves the tag between the test and the release job.
+git -C "$dir/origin" tag --force v1.2.4 "$later" > /dev/null
+git checkout --quiet master
+run prepare INCREMENT=retry TESTED_COMMIT="$release"
+fails
+says "Tested $release, but the release would be based on $later"
 
 scenario 'retry refuses a tag outside the branch'
 git commit --quiet --allow-empty --message elsewhere
